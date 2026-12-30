@@ -48,6 +48,41 @@ Feel free to check out our [slides](assets/slides.pdf) for more details!
 
 ## Prerequisites
 
+### JSON headers (all platforms)
+
+The C++ tokenizer requires the header-only nlohmann/json library. A recursive
+clone supplies it in `llm/json`. If you already cloned without `--recursive`, run
+this from the repository root:
+
+```bash
+git submodule update --init --recursive llm/json
+```
+
+Alternatively, install `nlohmann-json3-dev` on Debian/Ubuntu or `nlohmann-json`
+with Homebrew. The Makefile checks the bundled header first, then `pkg-config`,
+Homebrew's package prefix, and the compiler's system include paths. A custom
+installation can be selected explicitly (the directory must contain
+`nlohmann/json.hpp`):
+
+```bash
+cd llm
+make check-json DISABLE_CUDA=1
+make chat DISABLE_CUDA=1 JSON_INCLUDE_DIR=/path/to/include -j
+```
+
+`check-json` verifies header availability without downloading model weights or
+requiring a GPU. It also runs once before compiling objects, including parallel
+builds, and reports recovery steps if the header cannot be preprocessed. These
+commands require a POSIX shell; on Windows use the MSYS2 shell described below
+or a Linux development environment such as WSL, rather than plain PowerShell.
+
+Header-discovery regression tests use GNU Make, `g++`, and Python 3, without
+model weights or a GPU. From the repository root, run:
+
+```bash
+python3 -m unittest discover -s llm/tests -p test_json_build.py -v
+```
+
 ### MacOS
 
 For MacOS, install boost and llvm by
