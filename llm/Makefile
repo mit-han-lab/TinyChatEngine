@@ -22,7 +22,8 @@ BUILDDIR := build/transformer
 PROFILEDIR := build_profile/transformer
 LIB_DIR = ../kernels
 LIB_SRC = $(wildcard $(LIB_DIR)/*.cc)
-INCLUDE_DIRS = -I$(LIB_DIR) -I./include -I./include/nn_modules -I./json/single_include/ -I./half-2.2.0/include/
+include make/json.mk
+INCLUDE_DIRS = -I$(LIB_DIR) -I./include -I./include/nn_modules $(JSON_CXXFLAGS) -I./half-2.2.0/include/
 LIB =
 LDFLAGS =
 
@@ -144,7 +145,21 @@ SRC_CUDA_CU = $(LIB_SRC_CUDA_CU)
 all: $(TARGET)
 
 # Phony targets
-.PHONY: all clean
+.PHONY: all clean check-json
+
+# Check once before parallel compilation, without making all objects rebuild.
+check-json:
+	@tmp=$$(mktemp -d "$${TMPDIR:-/tmp}/tinychat-json.XXXXXX") || exit 1; \
+	trap 'rm -rf "$$tmp"' EXIT HUP INT TERM; \
+	printf '#include <nlohmann/json.hpp>\n' > "$$tmp/check.cc"; \
+	if ! $(CXX) $(CPPFLAGS) $(CXXFLAGS) $(INCLUDE_DIRS) -E "$$tmp/check.cc" > /dev/null 2> "$$tmp/error"; then \
+		cat "$$tmp/error" >&2; \
+		printf '%s\n' 'Cannot preprocess nlohmann/json.hpp with the configured C++ compiler.' \
+		  'From the repository root: git submodule update --init --recursive llm/json' \
+		  'Or install nlohmann-json3-dev (Debian/Ubuntu) / nlohmann-json (Homebrew).' \
+		  'For a custom installation: make chat JSON_INCLUDE_DIR=/path/to/include' >&2; \
+		exit 1; \
+	fi
 
 # Metal lib
 library.air: $(LIB_DIR)/metal/kernel/op.metal
@@ -156,6 +171,8 @@ $(info $(SRC))
 OBJS = $(addprefix $(BUILDDIR)/,$(SRC:.cc=.o))
 PROFILE_OBJS = $(addprefix $(PROFILEDIR)/,$(SRC:.cc=.o))
 
+$(OBJS) $(PROFILE_OBJS): | check-json
+
 # Pattern rules for CUDA
 ifdef CUDA_AVAILABLE
 $(info $(SRC_CUDA_CC))
@@ -165,6 +182,8 @@ PROFILE_OBJS += $(addprefix $(PROFILEDIR)/,$(SRC_CUDA_CC:.cc=.o))
 $(info $(SRC_CUDA_CU))
 OBJS += $(addprefix $(BUILDDIR)/,$(SRC_CUDA_CU:.cu=.o))
 PROFILE_OBJS += $(addprefix $(PROFILEDIR)/,$(SRC_CUDA_CU:.cu=.o))
+
+$(addprefix $(BUILDDIR)/,$(SRC_CUDA_CC:.cc=.o) $(SRC_CUDA_CU:.cu=.o)) $(addprefix $(PROFILEDIR)/,$(SRC_CUDA_CC:.cc=.o) $(SRC_CUDA_CU:.cu=.o)): | check-json
 
 $(BUILDDIR)/%.o: %.cu
 	@mkdir -p $(dir $@)

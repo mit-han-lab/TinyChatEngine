@@ -28,6 +28,7 @@ models/
 test_*
 !test_*.cc
 !test_*.cu
+!llm/tests/test_json_build.py
 demo
 chat
 voicechat
